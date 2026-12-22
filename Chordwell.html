@@ -1,0 +1,1725 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Chordwell — Harmonic Implosion Game</title>
+    <!-- Tailwind CSS for responsive layout & UI polish -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Tone.js for procedural harmonic sound effects (no external audio files) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <!-- Google Fonts: Space Grotesk & Inter for crisp, futuristic-organic legibility -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+
+    <style>
+        /* =====================================================================
+           CUSTOM GAME THEME & STYLING
+           ===================================================================== */
+        :root {
+            --bg-deep: #060913;
+            --bg-panel: rgba(15, 23, 42, 0.78);
+            --border-subtle: rgba(148, 163, 184, 0.18);
+            --amber: #fbbf24;
+            --cyan: #38bdf8;
+            --rose: #f472b6;
+            --void: #a855f7;
+        }
+
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: radial-gradient(circle at 50% 35%, #101935 0%, #070b16 65%, #04060d 100%);
+            color: #f1f5f9;
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        h1, h2, h3, .font-display {
+            font-family: 'Space Grotesk', sans-serif;
+        }
+
+        /* Main Game Canvas */
+        #gameCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none; /* Prevents scroll/zoom while dragging wells on mobile */
+            cursor: crosshair;
+            border-radius: 1rem;
+        }
+
+        /* Glassmorphic HUD & Panels */
+        .glass-panel {
+            background: var(--bg-panel);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid var(--border-subtle);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+        }
+
+        /* Styled Game Buttons with gradient, depth, and tactile hover/active states */
+        .game-btn {
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.45rem;
+            padding: 0.55rem 1.05rem;
+            border-radius: 9999px;
+            font-weight: 600;
+            font-size: 0.875rem;
+            letter-spacing: 0.02em;
+            color: #e2e8f0;
+            background: linear-gradient(180deg, rgba(30, 41, 59, 0.95) 0%, rgba(15, 23, 42, 0.98) 100%);
+            border: 1px solid rgba(148, 163, 184, 0.28);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+            transition: transform 0.15s ease, box-shadow 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+            cursor: pointer;
+        }
+
+        .game-btn:hover {
+            transform: translateY(-1px);
+            border-color: rgba(56, 189, 248, 0.65);
+            color: #ffffff;
+            box-shadow: 0 6px 18px rgba(56, 189, 248, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+        }
+
+        .game-btn:active {
+            transform: translateY(1px) scale(0.97);
+        }
+
+        .game-btn-primary {
+            background: linear-gradient(135deg, #0ea5e9 0%, #6366f1 55%, #a855f7 100%);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            color: #ffffff;
+            box-shadow: 0 8px 24px rgba(99, 102, 241, 0.45), inset 0 1px 1px rgba(255, 255, 255, 0.35);
+            padding: 0.8rem 2rem;
+            font-size: 1rem;
+        }
+
+        .game-btn-primary:hover {
+            border-color: rgba(255, 255, 255, 0.6);
+            box-shadow: 0 10px 30px rgba(56, 189, 248, 0.55), inset 0 1px 1px rgba(255, 255, 255, 0.45);
+        }
+
+        /* Animated Harmony Bar */
+        .harmony-fill {
+            transition: width 0.25s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.3s ease;
+        }
+
+        /* Subtle Pulse Animation for Logo / Badges */
+        @keyframes softPulse {
+            0%, 100% { opacity: 0.85; transform: scale(1); }
+            50% { opacity: 1; transform: scale(1.04); }
+        }
+        .animate-soft-pulse {
+            animation: softPulse 3s ease-in-out infinite;
+        }
+
+        /* Modal entrance transition */
+        @keyframes modalPop {
+            0% { opacity: 0; transform: scale(0.94) translateY(8px); }
+            100% { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        .modal-card {
+            animation: modalPop 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+    </style>
+</head>
+<body class="flex flex-col items-center justify-between min-h-screen w-full p-2 sm:p-4 gap-2 sm:gap-3">
+
+    <!-- =====================================================================
+         TOP HUD: SCORE, WAVE, COMBO, AND HARMONY METER (OUTSIDE CANVAS)
+         ===================================================================== -->
+    <header class="w-full max-w-5xl glass-panel rounded-2xl px-3 py-2 sm:px-5 sm:py-3 flex flex-wrap items-center justify-between gap-2 sm:gap-4 z-10">
+        <!-- Brand & Wave -->
+        <div class="flex items-center gap-3">
+            <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-400 via-indigo-500 to-fuchsia-500 flex items-center justify-center shadow-lg shadow-indigo-500/30 shrink-0">
+                <!-- Inline SVG Harmonic Emblem -->
+                <svg class="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                    <circle cx="12" cy="12" r="8" stroke-opacity="0.6"/>
+                    <circle cx="12" cy="12" r="3.5" fill="currentColor"/>
+                    <path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke-linecap="round"/>
+                </svg>
+            </div>
+            <div>
+                <h1 class="font-display text-base sm:text-lg font-bold tracking-wider text-white leading-tight">CHORDWELL</h1>
+                <div class="flex items-center gap-2 text-xs text-slate-400">
+                    <span>Phase <strong id="waveDisplay" class="text-sky-300">1</strong></span>
+                    <span class="text-slate-600">•</span>
+                    <span id="comboDisplay" class="text-amber-300 font-semibold transition-transform">x1 Chord</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Harmony Stability Meter -->
+        <div class="flex-1 min-w-[140px] max-w-xs mx-1">
+            <div class="flex justify-between items-center text-[11px] sm:text-xs font-medium mb-1">
+                <span class="text-slate-300 tracking-wide uppercase">Sanctuary Harmony</span>
+                <span id="harmonyText" class="text-emerald-300 font-bold">100%</span>
+            </div>
+            <div class="w-full h-2.5 bg-slate-900/90 rounded-full overflow-hidden border border-slate-700/70 p-[1px]">
+                <div id="harmonyBar" class="harmony-fill h-full rounded-full bg-gradient-to-r from-sky-400 via-emerald-400 to-amber-300" style="width: 100%;"></div>
+            </div>
+        </div>
+
+        <!-- Score & Best Score -->
+        <div class="flex items-center gap-3 sm:gap-5 text-right">
+            <div>
+                <div class="text-[10px] sm:text-xs uppercase tracking-wider text-slate-400">Score</div>
+                <div id="scoreDisplay" class="font-display text-lg sm:text-xl font-bold text-white leading-none">0</div>
+            </div>
+            <div class="hidden xs:block sm:block border-l border-slate-700/70 pl-3 sm:pl-4">
+                <div class="text-[10px] sm:text-xs uppercase tracking-wider text-slate-400">Best</div>
+                <div id="bestDisplay" class="font-display text-base sm:text-lg font-semibold text-amber-300 leading-none">0</div>
+            </div>
+        </div>
+    </header>
+
+    <!-- =====================================================================
+         MAIN ARENA CONTAINER (RESPONSIVE CANVAS + IN-GAME OVERLAY MODALS)
+         ===================================================================== -->
+    <main id="canvasContainer" class="relative flex-1 w-full max-w-5xl rounded-2xl overflow-hidden border border-slate-700/50 shadow-2xl shadow-black/70 bg-[#050811]">
+        <canvas id="gameCanvas" aria-label="Chordwell Game Arena"></canvas>
+
+        <!-- Dynamic Status Toast (replaces alert(), used for wave unlocks & tips) -->
+        <div id="toastBanner" class="pointer-events-none absolute top-4 left-1/2 -translate-x-1/2 px-4 py-1.5 rounded-full glass-panel text-xs sm:text-sm font-semibold text-sky-200 tracking-wide opacity-0 transition-opacity duration-300 z-20 whitespace-nowrap">
+            Phase 2 — Resonance Deepens
+        </div>
+
+        <!-- START / HOW-TO-PLAY MODAL -->
+        <div id="startOverlay" class="absolute inset-0 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm z-30">
+            <div class="modal-card glass-panel rounded-3xl max-w-lg w-full p-5 sm:p-7 text-center border border-slate-600/40">
+                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/15 border border-indigo-400/30 text-indigo-300 text-xs font-semibold tracking-wider uppercase mb-3 animate-soft-pulse">
+                    Original Resonance Game
+                </div>
+                <h2 class="font-display text-3xl sm:text-4xl font-bold text-white tracking-tight mb-2">
+                    CHORDWELL
+                </h2>
+                <p class="text-slate-300 text-sm sm:text-base mb-5 leading-relaxed">
+                    Sculpt harmonic implosions to purge encroaching Void-Rifts before your Sanctuary falls silent.
+                </p>
+
+                <!-- 3-Step Rule Cards -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-left mb-6">
+                    <div class="rounded-2xl bg-slate-900/75 border border-slate-700/60 p-3">
+                        <div class="flex items-center gap-2 mb-1">
+                            <span class="w-5 h-5 rounded-full bg-sky-500/20 text-sky-300 text-xs font-bold flex items-center justify-center">1</span>
+                            <span class="font-semibold text-xs text-white uppercase tracking-wide">Hold &amp; Drag</span>
+                        </div>
+                        <p class="text-xs text-slate-400 leading-snug">
+                            Press and hold to expand a <strong class="text-sky-300">Phase-Well</strong>. Move it to gather 2+ matching motes inside.
+                        </p>
+                    </div>
+                    <div class="rounded-2xl bg-slate-900/75 border border-slate-700/60 p-3">
+                        <div class="flex items-center gap-2 mb-1">
+                            <span class="w-5 h-5 rounded-full bg-amber-500/20 text-amber-300 text-xs font-bold flex items-center justify-center">2</span>
+                            <span class="font-semibold text-xs text-white uppercase tracking-wide">Release</span>
+                        </div>
+                        <p class="text-xs text-slate-400 leading-snug">
+                            Let go to <strong class="text-amber-300">implode</strong> matching motes into a musical shockwave that shatters nearby Rifts!
+                        </p>
+                    </div>
+                    <div class="rounded-2xl bg-slate-900/75 border border-slate-700/60 p-3">
+                        <div class="flex items-center gap-2 mb-1">
+                            <span class="w-5 h-5 rounded-full bg-fuchsia-500/20 text-fuchsia-300 text-xs font-bold flex items-center justify-center">3</span>
+                            <span class="font-semibold text-xs text-white uppercase tracking-wide">Stay Pure</span>
+                        </div>
+                        <p class="text-xs text-slate-400 leading-snug">
+                            Avoid trapping <strong class="text-rose-300">mixed colors</strong> in one well—dissonance fizzles your chord and resets combo.
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Mote Legend -->
+                <div class="flex items-center justify-center gap-4 text-xs text-slate-300 mb-6 flex-wrap">
+                    <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-amber-400 shadow-[0_0_8px_#fbbf24]"></span>Amber</span>
+                    <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-sky-400 shadow-[0_0_8px_#38bdf8]"></span>Cyan</span>
+                    <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-pink-400 shadow-[0_0_8px_#f472b6]"></span>Rose (Phase 3+)</span>
+                    <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rotate-45 bg-purple-600 border border-fuchsia-400"></span>Void-Rift</span>
+                </div>
+
+                <button id="startBtn" class="game-btn game-btn-primary w-full sm:w-auto">
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+                    Begin Resonance
+                </button>
+            </div>
+        </div>
+
+        <!-- PAUSE MODAL -->
+        <div id="pauseOverlay" class="hidden absolute inset-0 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm z-30">
+            <div class="modal-card glass-panel rounded-3xl max-w-sm w-full p-6 text-center">
+                <h2 class="font-display text-2xl font-bold text-white mb-2">Resonance Paused</h2>
+                <p class="text-sm text-slate-400 mb-6">Take a breath. The pond awaits your next chord.</p>
+                <div class="flex flex-col sm:flex-row gap-3 justify-center">
+                    <button id="resumeBtn" class="game-btn game-btn-primary">Resume</button>
+                    <button id="pauseRestartBtn" class="game-btn">Restart</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- GAME OVER MODAL -->
+        <div id="gameOverOverlay" class="hidden absolute inset-0 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md z-30">
+            <div class="modal-card glass-panel rounded-3xl max-w-md w-full p-6 sm:p-7 text-center border border-purple-500/30">
+                <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-purple-500/20 text-purple-300 text-xs font-semibold uppercase tracking-wider mb-3">
+                    Sanctuary Silenced
+                </div>
+                <h2 class="font-display text-3xl font-bold text-white mb-1">Silence Fell</h2>
+                <p id="gameOverSubtitle" class="text-sm text-slate-400 mb-5">The Void-Rifts overwhelmed the pond.</p>
+
+                <div class="grid grid-cols-3 gap-2.5 mb-6">
+                    <div class="rounded-2xl bg-slate-900/80 border border-slate-700/60 p-3">
+                        <div class="text-[11px] text-slate-400 uppercase">Score</div>
+                        <div id="finalScore" class="font-display text-xl font-bold text-white">0</div>
+                    </div>
+                    <div class="rounded-2xl bg-slate-900/80 border border-slate-700/60 p-3">
+                        <div class="text-[11px] text-slate-400 uppercase">Rifts Purged</div>
+                        <div id="finalRifts" class="font-display text-xl font-bold text-sky-300">0</div>
+                    </div>
+                    <div class="rounded-2xl bg-slate-900/80 border border-slate-700/60 p-3">
+                        <div class="text-[11px] text-slate-400 uppercase">Best Chord</div>
+                        <div id="finalMaxChord" class="font-display text-xl font-bold text-amber-300">0</div>
+                    </div>
+                </div>
+
+                <button id="playAgainBtn" class="game-btn game-btn-primary w-full sm:w-auto">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>
+                    </svg>
+                    Weave Again
+                </button>
+            </div>
+        </div>
+    </main>
+
+    <!-- =====================================================================
+         BOTTOM CONTROL BAR (OUTSIDE GAME CANVAS, CENTERED WITH MARGIN/PADDING)
+         ===================================================================== -->
+    <footer class="w-full max-w-5xl flex flex-wrap items-center justify-center gap-2.5 sm:gap-3 py-1 px-2 z-10">
+        <button id="pauseBtn" class="game-btn" aria-label="Pause or Resume Game">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>
+            <span id="pauseBtnText">Pause</span>
+        </button>
+
+        <button id="restartBtn" class="game-btn" aria-label="Restart Game">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>
+            </svg>
+            <span>Restart</span>
+        </button>
+
+        <button id="soundBtn" class="game-btn" aria-label="Toggle Audio">
+            <svg id="soundOnIcon" class="w-4 h-4 text-sky-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+            </svg>
+            <svg id="soundOffIcon" class="w-4 h-4 text-slate-500 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+                <line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>
+            </svg>
+            <span id="soundBtnText">Sound: On</span>
+        </button>
+
+        <button id="helpBtn" class="game-btn" aria-label="Show Rules">
+            <svg class="w-4 h-4 text-amber-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+            </svg>
+            <span>Rules</span>
+        </button>
+    </footer>
+
+    <!-- =====================================================================
+         GAME ENGINE & AUDIO SYNTHESIS SCRIPT
+         ===================================================================== -->
+    <script>
+        (function () {
+            'use strict';
+
+            /* -----------------------------------------------------------------
+               1. CONFIGURATION & COLOR / FREQUENCY PALETTE
+               ----------------------------------------------------------------- */
+            const MOTE_TYPES = [
+                {
+                    id: 0,
+                    name: 'Amber',
+                    color: '#fbbf24',
+                    glow: 'rgba(251, 191, 36, 0.55)',
+                    core: '#fef3c7',
+                    shape: 'diamond',
+                    // Lydian-pentatonic chord palette for Amber
+                    notes: ['D4', 'F#4', 'A4', 'C#5', 'E5', 'A5']
+                },
+                {
+                    id: 1,
+                    name: 'Cyan',
+                    color: '#38bdf8',
+                    glow: 'rgba(56, 189, 248, 0.55)',
+                    core: '#e0f2fe',
+                    shape: 'triangle',
+                    // Airy pentatonic palette for Cyan
+                    notes: ['E4', 'G#4', 'B4', 'D#5', 'F#5', 'B5']
+                },
+                {
+                    id: 2,
+                    name: 'Rose',
+                    color: '#f472b6',
+                    glow: 'rgba(244, 114, 182, 0.55)',
+                    core: '#fce7f3',
+                    shape: 'ring',
+                    // Warm harmonic palette for Rose (Phase 3+)
+                    notes: ['C#4', 'E4', 'G#4', 'B4', 'D#5', 'G#5']
+                }
+            ];
+
+            const CHORD_LABELS = [
+                '', '', 'DUAD', 'TRIAD', 'QUARTET', 'QUINTET', 'SYMPHONY'
+            ];
+
+            /* -----------------------------------------------------------------
+               2. PROCEDURAL HARMONIC AUDIO ENGINE (Tone.js with safe fallback)
+               ----------------------------------------------------------------- */
+            class SoundEngine {
+                constructor() {
+                    this.enabled = true;
+                    this.initialized = false;
+                    this.polySynth = null;
+                    this.bassSynth = null;
+                    this.noiseSynth = null;
+                }
+
+                async init() {
+                    if (this.initialized || !this.enabled) return;
+                    try {
+                        if (typeof Tone === 'undefined') return;
+                        await Tone.start();
+
+                        // Lush reverberated chime synth for Pure Chords
+                        const reverb = new Tone.Reverb({ decay: 2.4, wet: 0.35 }).toDestination();
+                        this.polySynth = new Tone.PolySynth(Tone.Synth, {
+                            oscillator: { type: 'triangle' },
+                            envelope: { attack: 0.015, decay: 0.35, sustain: 0.12, release: 1.1 }
+                        }).connect(reverb);
+                        this.polySynth.volume.value = -9;
+
+                        // Warm sub-thump for implosions & rift shatters
+                        this.bassSynth = new Tone.MembraneSynth({
+                            pitchDecay: 0.06,
+                            octaves: 3,
+                            envelope: { attack: 0.005, decay: 0.3, sustain: 0.01, release: 0.4 }
+                        }).toDestination();
+                        this.bassSynth.volume.value = -10;
+
+                        // Short filtered static for Dissonance
+                        const filter = new Tone.Filter(900, 'bandpass').toDestination();
+                        this.noiseSynth = new Tone.NoiseSynth({
+                            noise: { type: 'pink' },
+                            envelope: { attack: 0.005, decay: 0.18, sustain: 0 }
+                        }).connect(filter);
+                        this.noiseSynth.volume.value = -14;
+
+                        this.initialized = true;
+                    } catch (err) {
+                        // Fail silently if browser audio context is blocked
+                        console.warn('Audio init skipped:', err);
+                    }
+                }
+
+                playChord(typeId, moteCount, combo) {
+                    if (!this.enabled || !this.initialized || !this.polySynth) return;
+                    try {
+                        const palette = MOTE_TYPES[typeId].notes;
+                        const count = Math.min(palette.length, Math.max(2, moteCount));
+                        const chord = palette.slice(0, count);
+                        const now = Tone.now();
+                        // Arpeggiate slightly for harp-like shimmer
+                        chord.forEach((note, idx) => {
+                            this.polySynth.triggerAttackRelease(note, '4n', now + idx * 0.035);
+                        });
+                        if (this.bassSynth) {
+                            const bassPitch = Math.min(110, 58 + combo * 4);
+                            this.bassSynth.triggerAttackRelease(bassPitch, '8n', now);
+                        }
+                    } catch (e) {}
+                }
+
+                playRiftShatter() {
+                    if (!this.enabled || !this.initialized || !this.polySynth) return;
+                    try {
+                        const now = Tone.now();
+                        this.polySynth.triggerAttackRelease(['A5', 'E6'], '8n', now + 0.04);
+                    } catch (e) {}
+                }
+
+                playDissonance() {
+                    if (!this.enabled || !this.initialized) return;
+                    try {
+                        const now = Tone.now();
+                        if (this.noiseSynth) this.noiseSynth.triggerAttackRelease('16n', now);
+                        if (this.polySynth) this.polySynth.triggerAttackRelease(['C3', 'C#3'], '16n', now);
+                    } catch (e) {}
+                }
+
+                playSoftClick() {
+                    if (!this.enabled || !this.initialized || !this.polySynth) return;
+                    try {
+                        this.polySynth.triggerAttackRelease('A4', '32n');
+                    } catch (e) {}
+                }
+            }
+
+            /* -----------------------------------------------------------------
+               3. DOM REFERENCES & STATE
+               ----------------------------------------------------------------- */
+            const canvas = document.getElementById('gameCanvas');
+            const ctx = canvas.getContext('2d');
+            const canvasContainer = document.getElementById('canvasContainer');
+
+            // HUD elements
+            const scoreDisplay = document.getElementById('scoreDisplay');
+            const bestDisplay = document.getElementById('bestDisplay');
+            const waveDisplay = document.getElementById('waveDisplay');
+            const comboDisplay = document.getElementById('comboDisplay');
+            const harmonyBar = document.getElementById('harmonyBar');
+            const harmonyText = document.getElementById('harmonyText');
+            const toastBanner = document.getElementById('toastBanner');
+
+            // Overlays & Buttons
+            const startOverlay = document.getElementById('startOverlay');
+            const pauseOverlay = document.getElementById('pauseOverlay');
+            const gameOverOverlay = document.getElementById('gameOverOverlay');
+
+            const startBtn = document.getElementById('startBtn');
+            const pauseBtn = document.getElementById('pauseBtn');
+            const pauseBtnText = document.getElementById('pauseBtnText');
+            const resumeBtn = document.getElementById('resumeBtn');
+            const restartBtn = document.getElementById('restartBtn');
+            const pauseRestartBtn = document.getElementById('pauseRestartBtn');
+            const playAgainBtn = document.getElementById('playAgainBtn');
+            const soundBtn = document.getElementById('soundBtn');
+            const soundBtnText = document.getElementById('soundBtnText');
+            const soundOnIcon = document.getElementById('soundOnIcon');
+            const soundOffIcon = document.getElementById('soundOffIcon');
+            const helpBtn = document.getElementById('helpBtn');
+
+            const finalScore = document.getElementById('finalScore');
+            const finalRifts = document.getElementById('finalRifts');
+            const finalMaxChord = document.getElementById('finalMaxChord');
+
+            const audio = new SoundEngine();
+
+            // Canvas logical dimensions (HiDPI scaled)
+            let width = 800;
+            let height = 500;
+            let dpr = 1;
+
+            // Core Game State
+            const state = {
+                mode: 'start', // 'start' | 'playing' | 'paused' | 'gameover'
+                score: 0,
+                bestScore: 0,
+                harmony: 100,
+                wave: 1,
+                riftsPurged: 0,
+                combo: 1,
+                maxChordSize: 0,
+                elapsed: 0,
+                riftSpawnTimer: 2.2,
+                shakeTime: 0,
+                shakeIntensity: 0,
+                bgAngle: 0,
+
+                // Entity Collections
+                motes: [],
+                rifts: [],
+                shockwaves: [],
+                filaments: [], // Luminous polygons created by 3+ mote chords
+                particles: [],
+                floatingTexts: [],
+
+                // Player's active Phase-Well
+                well: {
+                    active: false,
+                    x: 0,
+                    y: 0,
+                    targetX: 0,
+                    targetY: 0,
+                    radius: 0,
+                    holdTime: 0,
+                    status: 'neutral', // 'neutral' | 'pure' | 'dissonant'
+                    pureType: -1,
+                    capturedIndices: []
+                }
+            };
+
+            // Load persisted best score safely
+            try {
+                const savedBest = localStorage.getItem('chordwell_best_score');
+                if (savedBest) state.bestScore = parseInt(savedBest, 10) || 0;
+            } catch (e) {}
+            bestDisplay.textContent = state.bestScore.toLocaleString();
+
+            /* -----------------------------------------------------------------
+               4. CANVAS RESIZE & COORDINATE HELPERS
+               ----------------------------------------------------------------- */
+            function resizeCanvas() {
+                const rect = canvasContainer.getBoundingClientRect();
+                width = Math.max(300, rect.width);
+                height = Math.max(260, rect.height);
+                dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+                canvas.width = Math.floor(width * dpr);
+                canvas.height = Math.floor(height * dpr);
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+                // Keep existing entities inside new bounds
+                state.motes.forEach(m => {
+                    m.x = Math.min(width - 20, Math.max(20, m.x));
+                    m.y = Math.min(height - 20, Math.max(20, m.y));
+                });
+                state.rifts.forEach(r => {
+                    r.x = Math.min(width - 40, Math.max(40, r.x));
+                    r.y = Math.min(height - 40, Math.max(40, r.y));
+                });
+
+                render();
+            }
+
+            function getPointerPos(clientX, clientY) {
+                const rect = canvas.getBoundingClientRect();
+                return {
+                    x: clientX - rect.left,
+                    y: clientY - rect.top
+                };
+            }
+
+            let toastTimeout = null;
+            function showToast(msg) {
+                toastBanner.textContent = msg;
+                toastBanner.style.opacity = '1';
+                if (toastTimeout) clearTimeout(toastTimeout);
+                toastTimeout = setTimeout(() => {
+                    toastBanner.style.opacity = '0';
+                }, 2600);
+            }
+
+            /* -----------------------------------------------------------------
+               5. ENTITY SPAWNING & BALANCE HELPERS
+               ----------------------------------------------------------------- */
+            function getActiveColorCount() {
+                return state.wave >= 3 ? 3 : 2;
+            }
+
+            function spawnMote(typeId = null, x = null, y = null) {
+                const colorCount = getActiveColorCount();
+                const chosenType = typeId !== null ? typeId : Math.floor(Math.random() * colorCount);
+                const pad = 34;
+                const mx = x !== null ? x : pad + Math.random() * (width - pad * 2);
+                const my = y !== null ? y : pad + Math.random() * (height - pad * 2);
+                const angle = Math.random() * Math.PI * 2;
+                const speed = 18 + Math.random() * 26;
+
+                state.motes.push({
+                    x: mx,
+                    y: my,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed,
+                    radius: 10,
+                    type: chosenType,
+                    pulsePhase: Math.random() * Math.PI * 2,
+                    spawnScale: 0.05
+                });
+            }
+
+            /**
+             * Guarantees the pond always has enough motes of each active frequency
+             * so the player can always form Pure Chords.
+             */
+            function maintainMoteEcosystem() {
+                const colorCount = getActiveColorCount();
+                const minPerColor = colorCount === 3 ? 4 : 5;
+                const counts = [0, 0, 0];
+
+                for (let i = 0; i < state.motes.length; i++) {
+                    counts[state.motes[i].type]++;
+                }
+
+                for (let c = 0; c < colorCount; c++) {
+                    while (counts[c] < minPerColor) {
+                        spawnMote(c);
+                        counts[c]++;
+                    }
+                }
+            }
+
+            function spawnRift() {
+                const maxRifts = Math.min(6, 2 + Math.floor(state.wave * 0.7));
+                if (state.rifts.length >= maxRifts) return;
+
+                // Pick a position not too close to edges or other rifts
+                const pad = 65;
+                let rx = pad + Math.random() * (width - pad * 2);
+                let ry = pad + Math.random() * (height - pad * 2);
+
+                for (let attempt = 0; attempt < 8; attempt++) {
+                    let tooClose = false;
+                    for (const r of state.rifts) {
+                        if (Math.hypot(r.x - rx, r.y - ry) < 110) {
+                            tooClose = true;
+                            break;
+                        }
+                    }
+                    if (!tooClose) break;
+                    rx = pad + Math.random() * (width - pad * 2);
+                    ry = pad + Math.random() * (height - pad * 2);
+                }
+
+                // Generate jagged shard vertices for organic crystalline look
+                const sides = 7;
+                const offsets = [];
+                for (let i = 0; i < sides; i++) {
+                    offsets.push(0.75 + Math.random() * 0.5);
+                }
+
+                state.rifts.push({
+                    x: rx,
+                    y: ry,
+                    radius: 14,
+                    maxRadius: 46 + Math.min(18, state.wave * 2),
+                    growthRate: 2.2 + state.wave * 0.38,
+                    angle: Math.random() * Math.PI * 2,
+                    spinSpeed: (Math.random() < 0.5 ? -1 : 1) * (0.35 + Math.random() * 0.35),
+                    offsets,
+                    hp: state.wave >= 5 && Math.random() < 0.3 ? 2 : 1,
+                    maxHp: 1,
+                    hitFlash: 0
+                });
+                state.rifts[state.rifts.length - 1].maxHp = state.rifts[state.rifts.length - 1].hp;
+            }
+
+            function spawnParticles(x, y, color, count, speedScale = 1) {
+                for (let i = 0; i < count; i++) {
+                    const ang = Math.random() * Math.PI * 2;
+                    const spd = (40 + Math.random() * 140) * speedScale;
+                    state.particles.push({
+                        x,
+                        y,
+                        vx: Math.cos(ang) * spd,
+                        vy: Math.sin(ang) * spd,
+                        radius: 1.8 + Math.random() * 3,
+                        color,
+                        life: 0.45 + Math.random() * 0.45,
+                        maxLife: 0.9
+                    });
+                }
+            }
+
+            function addFloatingText(x, y, text, color, size = 15) {
+                state.floatingTexts.push({
+                    x,
+                    y,
+                    text,
+                    color,
+                    size,
+                    life: 1.15,
+                    maxLife: 1.15
+                });
+            }
+
+            function triggerShake(intensity, duration) {
+                state.shakeIntensity = Math.max(state.shakeIntensity, intensity);
+                state.shakeTime = Math.max(state.shakeTime, duration);
+            }
+
+            /* -----------------------------------------------------------------
+               6. GAME LIFECYCLE CONTROLS
+               ----------------------------------------------------------------- */
+            function resetGame() {
+                state.score = 0;
+                state.harmony = 100;
+                state.wave = 1;
+                state.riftsPurged = 0;
+                state.combo = 1;
+                state.maxChordSize = 0;
+                state.elapsed = 0;
+                state.riftSpawnTimer = 1.4;
+                state.shakeTime = 0;
+                state.shakeIntensity = 0;
+
+                state.motes = [];
+                state.rifts = [];
+                state.shockwaves = [];
+                state.filaments = [];
+                state.particles = [];
+                state.floatingTexts = [];
+
+                state.well.active = false;
+                state.well.radius = 0;
+                state.well.capturedIndices = [];
+
+                maintainMoteEcosystem();
+                spawnRift();
+                updateHUD();
+            }
+
+            function startGame() {
+                audio.init();
+                audio.playSoftClick();
+                resetGame();
+                state.mode = 'playing';
+                startOverlay.classList.add('hidden');
+                pauseOverlay.classList.add('hidden');
+                gameOverOverlay.classList.add('hidden');
+                pauseBtnText.textContent = 'Pause';
+                showToast('Phase 1 — Gather matching motes & release!');
+            }
+
+            function togglePause() {
+                if (state.mode === 'playing') {
+                    state.mode = 'paused';
+                    state.well.active = false;
+                    pauseOverlay.classList.remove('hidden');
+                    pauseBtnText.textContent = 'Resume';
+                } else if (state.mode === 'paused') {
+                    state.mode = 'playing';
+                    pauseOverlay.classList.add('hidden');
+                    pauseBtnText.textContent = 'Pause';
+                }
+            }
+
+            function triggerGameOver() {
+                state.mode = 'gameover';
+                state.well.active = false;
+
+                if (state.score > state.bestScore) {
+                    state.bestScore = state.score;
+                    try {
+                        localStorage.setItem('chordwell_best_score', String(state.bestScore));
+                    } catch (e) {}
+                    bestDisplay.textContent = state.bestScore.toLocaleString();
+                }
+
+                finalScore.textContent = state.score.toLocaleString();
+                finalRifts.textContent = state.riftsPurged;
+                finalMaxChord.textContent = state.maxChordSize > 0 ? state.maxChordSize : '—';
+
+                gameOverOverlay.classList.remove('hidden');
+                audio.playDissonance();
+            }
+
+            function updateHUD() {
+                scoreDisplay.textContent = state.score.toLocaleString();
+                bestDisplay.textContent = Math.max(state.score, state.bestScore).toLocaleString();
+                waveDisplay.textContent = state.wave;
+                comboDisplay.textContent = `x${state.combo} Chord`;
+
+                const h = Math.max(0, Math.min(100, Math.round(state.harmony)));
+                harmonyText.textContent = `${h}%`;
+                harmonyBar.style.width = `${h}%`;
+
+                // Color shift harmony bar as danger increases
+                if (h > 55) {
+                    harmonyText.className = 'text-emerald-300 font-bold';
+                    harmonyBar.className = 'harmony-fill h-full rounded-full bg-gradient-to-r from-sky-400 via-emerald-400 to-amber-300';
+                } else if (h > 25) {
+                    harmonyText.className = 'text-amber-300 font-bold';
+                    harmonyBar.className = 'harmony-fill h-full rounded-full bg-gradient-to-r from-amber-400 to-orange-500';
+                } else {
+                    harmonyText.className = 'text-rose-400 font-bold';
+                    harmonyBar.className = 'harmony-fill h-full rounded-full bg-gradient-to-r from-rose-500 to-purple-600';
+                }
+            }
+
+            /* -----------------------------------------------------------------
+               7. CORE ORIGINAL MECHANIC: THE PHASE-WELL & IMPLOSION
+               ----------------------------------------------------------------- */
+            function beginWell(x, y) {
+                if (state.mode !== 'playing') return;
+                audio.init();
+                const w = state.well;
+                w.active = true;
+                w.x = x;
+                w.y = y;
+                w.targetX = x;
+                w.targetY = y;
+                w.radius = 26;
+                w.holdTime = 0;
+                w.status = 'neutral';
+                w.pureType = -1;
+                w.capturedIndices = [];
+            }
+
+            function moveWell(x, y) {
+                if (!state.well.active) return;
+                state.well.targetX = x;
+                state.well.targetY = y;
+            }
+
+            /**
+             * Evaluates all motes currently inside the expanding Phase-Well:
+             * - 0 or 1 mote -> neutral
+             * - 2+ motes of identical frequency -> PURE CHORD (glowing telegraph)
+             * - Mixed frequencies -> DISSONANCE (warning flicker)
+             */
+            function evaluateWellContents() {
+                const w = state.well;
+                const captured = [];
+                let firstType = -1;
+                let mixed = false;
+
+                for (let i = 0; i < state.motes.length; i++) {
+                    const m = state.motes[i];
+                    const dist = Math.hypot(m.x - w.x, m.y - w.y);
+                    if (dist <= w.radius + m.radius * 0.45) {
+                        captured.push(i);
+                        if (firstType === -1) {
+                            firstType = m.type;
+                        } else if (m.type !== firstType) {
+                            mixed = true;
+                        }
+                    }
+                }
+
+                w.capturedIndices = captured;
+                if (captured.length < 2) {
+                    w.status = 'neutral';
+                    w.pureType = -1;
+                } else if (mixed) {
+                    w.status = 'dissonant';
+                    w.pureType = -1;
+                } else {
+                    w.status = 'pure';
+                    w.pureType = firstType;
+                }
+            }
+
+            /**
+             * Triggered when the player releases the Phase-Well.
+             * Implodes captured motes and triggers either a Pure Harmonic Nova,
+             * a Resonant Filament Polygon (3+ motes), or a Dissonant Fizz.
+             */
+            function releaseWell() {
+                const w = state.well;
+                if (!w.active) return;
+                w.active = false;
+
+                // Ensure quick taps have a forgiving minimum capture radius
+                if (w.radius < 54) {
+                    w.radius = 54;
+                }
+                evaluateWellContents();
+
+                const count = w.capturedIndices.length;
+
+                // Case 1: Fewer than 2 motes — gentle ripple nudge
+                if (count < 2) {
+                    state.shockwaves.push({
+                        x: w.x,
+                        y: w.y,
+                        radius: w.radius * 0.4,
+                        maxRadius: w.radius * 1.15,
+                        color: 'rgba(148, 163, 184, 0.45)',
+                        lineWidth: 2,
+                        life: 0.3,
+                        maxLife: 0.3
+                    });
+                    // Pull single mote slightly inward if present
+                    if (count === 1) {
+                        const m = state.motes[w.capturedIndices[0]];
+                        const dx = w.x - m.x;
+                        const dy = w.y - m.y;
+                        m.vx += dx * 2.2;
+                        m.vy += dy * 2.2;
+                    }
+                    return;
+                }
+
+                // Case 2: DISSONANCE (Mixed colors imploded together)
+                if (w.status === 'dissonant') {
+                    audio.playDissonance();
+                    state.combo = 1;
+                    state.harmony = Math.max(0, state.harmony - 4);
+                    triggerShake(6, 0.25);
+
+                    // Scatter the mixed motes outward chaotically
+                    for (const idx of w.capturedIndices) {
+                        const m = state.motes[idx];
+                        const ang = Math.atan2(m.y - w.y, m.x - w.x) || Math.random() * Math.PI * 2;
+                        m.vx = Math.cos(ang) * 240;
+                        m.vy = Math.sin(ang) * 240;
+                    }
+
+                    state.shockwaves.push({
+                        x: w.x,
+                        y: w.y,
+                        radius: 10,
+                        maxRadius: w.radius * 1.1,
+                        color: '#ef4444',
+                        lineWidth: 3.5,
+                        life: 0.38,
+                        maxLife: 0.38
+                    });
+                    spawnParticles(w.x, w.y, '#f43f5e', 16, 1.1);
+                    addFloatingText(w.x, w.y - 10, 'DISSONANCE!', '#fb7185', 15);
+                    updateHUD();
+                    return;
+                }
+
+                // Case 3: PURE HARMONIC CHORD! (2+ matching motes)
+                const typeInfo = MOTE_TYPES[w.pureType];
+                const capturedPoints = [];
+
+                // Remove fused motes (iterate in reverse index order)
+                const sortedDesc = [...w.capturedIndices].sort((a, b) => b - a);
+                for (const idx of sortedDesc) {
+                    const m = state.motes[idx];
+                    capturedPoints.push({ x: m.x, y: m.y });
+                    spawnParticles(m.x, m.y, typeInfo.color, 7, 0.7);
+                    state.motes.splice(idx, 1);
+                }
+
+                // Compute shockwave blast radius based on chord size & well size
+                const blastRadius = Math.max(115, w.radius * 1.38 + (count - 2) * 34);
+                const chordName = CHORD_LABELS[Math.min(CHORD_LABELS.length - 1, count)] || 'CHORD';
+
+                // Score & Combo calculation
+                if (count > state.maxChordSize) state.maxChordSize = count;
+                const basePts = count * count * 45;
+                const earned = basePts * state.combo;
+                state.score += earned;
+                state.combo = Math.min(12, state.combo + 1);
+                state.harmony = Math.min(100, state.harmony + Math.min(8, count * 1.5));
+
+                audio.playChord(w.pureType, count, state.combo);
+                triggerShake(Math.min(11, 3 + count * 1.8), 0.28);
+
+                // Visual Expanding Harmonic Shockwave
+                state.shockwaves.push({
+                    x: w.x,
+                    y: w.y,
+                    radius: 12,
+                    maxRadius: blastRadius,
+                    color: typeInfo.color,
+                    lineWidth: 4 + count,
+                    life: 0.55,
+                    maxLife: 0.55
+                });
+
+                // If 3+ motes fused, weave a singing geometric Filament Polygon!
+                if (count >= 3) {
+                    // Sort points angularly around well center for a clean polygon
+                    capturedPoints.sort((a, b) =>
+                        Math.atan2(a.y - w.y, a.x - w.x) - Math.atan2(b.y - w.y, b.x - w.x)
+                    );
+                    state.filaments.push({
+                        points: capturedPoints,
+                        centerX: w.x,
+                        centerY: w.y,
+                        color: typeInfo.color,
+                        life: 0.85,
+                        maxLife: 0.85
+                    });
+                }
+
+                spawnParticles(w.x, w.y, typeInfo.color, 18 + count * 6, 1.3);
+                addFloatingText(w.x, w.y - 12, `${chordName} +${earned}`, typeInfo.color, 15 + Math.min(6, count));
+
+                // Damage / Shatter Void-Rifts caught inside the Harmonic Shockwave!
+                let purgedHere = 0;
+                for (let i = state.rifts.length - 1; i >= 0; i--) {
+                    const r = state.rifts[i];
+                    const dist = Math.hypot(r.x - w.x, r.y - w.y);
+                    if (dist <= blastRadius + r.radius) {
+                        const dmg = count >= 3 ? 2 : 1;
+                        r.hp -= dmg;
+                        r.hitFlash = 0.25;
+                        if (r.hp <= 0) {
+                            purgedHere++;
+                            state.riftsPurged++;
+                            const riftBonus = 250 * state.combo;
+                            state.score += riftBonus;
+                            state.harmony = Math.min(100, state.harmony + 6);
+                            spawnParticles(r.x, r.y, '#c084fc', 24, 1.5);
+                            spawnParticles(r.x, r.y, typeInfo.color, 12, 1.1);
+                            addFloatingText(r.x, r.y - 16, `RIFT PURGED +${riftBonus}`, '#e9d5ff', 14);
+                            // Spawn a bonus mote where the rift shattered
+                            spawnMote(null, r.x, r.y);
+                            state.rifts.splice(i, 1);
+                        } else {
+                            // Shrink armored rift slightly on hit
+                            r.radius = Math.max(16, r.radius * 0.72);
+                            addFloatingText(r.x, r.y - 16, 'CRACKED!', '#d8b4fe', 13);
+                        }
+                    }
+                }
+
+                if (purgedHere > 0) {
+                    audio.playRiftShatter();
+                    checkWaveProgression();
+                }
+
+                // Gently push nearby surviving motes outward from the shockwave
+                for (const m of state.motes) {
+                    const dx = m.x - w.x;
+                    const dy = m.y - w.y;
+                    const dist = Math.hypot(dx, dy);
+                    if (dist > 1 && dist < blastRadius * 1.15) {
+                        const push = (1 - dist / (blastRadius * 1.15)) * 135;
+                        m.vx += (dx / dist) * push;
+                        m.vy += (dy / dist) * push;
+                    }
+                }
+
+                maintainMoteEcosystem();
+                updateHUD();
+            }
+
+            function checkWaveProgression() {
+                const targetWave = 1 + Math.floor(state.riftsPurged / 4);
+                if (targetWave > state.wave) {
+                    state.wave = targetWave;
+                    if (state.wave === 3) {
+                        showToast('Phase 3 — Rose Frequency Awakens!');
+                    } else if (state.wave === 5) {
+                        showToast('Phase 5 — Armored Void-Rifts Appear!');
+                    } else {
+                        showToast(`Phase ${state.wave} — Harmonic Current Intensifies`);
+                    }
+                    maintainMoteEcosystem();
+                }
+            }
+
+            /* -----------------------------------------------------------------
+               8. SIMULATION UPDATE LOOP (dt in seconds)
+               ----------------------------------------------------------------- */
+            function update(dt) {
+                state.bgAngle += dt * 0.06;
+
+                if (state.mode !== 'playing') {
+                    // Ambient gentle drift on start screen
+                    if (state.mode === 'start') {
+                        updateMotes(dt);
+                    }
+                    return;
+                }
+
+                state.elapsed += dt;
+
+                // Screen shake decay
+                if (state.shakeTime > 0) {
+                    state.shakeTime = Math.max(0, state.shakeTime - dt);
+                    if (state.shakeTime === 0) state.shakeIntensity = 0;
+                }
+
+                // Update active Phase-Well
+                const w = state.well;
+                if (w.active) {
+                    w.holdTime += dt;
+                    // Smooth follow pointer for silky herding feel
+                    w.x += (w.targetX - w.x) * Math.min(1, dt * 18);
+                    w.y += (w.targetY - w.y) * Math.min(1, dt * 18);
+
+                    const maxWellRadius = Math.min(width, height) * 0.29;
+                    const growSpeed = 165;
+                    w.radius = Math.min(maxWellRadius, w.radius + growSpeed * dt);
+
+                    evaluateWellContents();
+
+                    // Gentle tactical herding: motes near the outer rim are softly nudged,
+                    // while motes inside slowly orbit/drift inward toward focus.
+                    for (const m of state.motes) {
+                        const dx = m.x - w.x;
+                        const dy = m.y - w.y;
+                        const dist = Math.hypot(dx, dy) || 1;
+                        if (dist < w.radius) {
+                            // Soft inward stabilization so captured motes stay gathered
+                            m.vx -= (dx / dist) * 28 * dt;
+                            m.vy -= (dy / dist) * 28 * dt;
+                        } else if (dist < w.radius + 32) {
+                            // Subtle rim-shepherding wave
+                            m.vx += (dx / dist) * 45 * dt;
+                            m.vy += (dy / dist) * 45 * dt;
+                        }
+                    }
+                }
+
+                // Update Motes
+                updateMotes(dt);
+                maintainMoteEcosystem();
+
+                // Spawn & Update Void-Rifts
+                state.riftSpawnTimer -= dt;
+                if (state.riftSpawnTimer <= 0) {
+                    spawnRift();
+                    const baseInterval = Math.max(2.3, 5.4 - state.wave * 0.42);
+                    state.riftSpawnTimer = baseInterval + Math.random() * 1.1;
+                }
+
+                let harmonyDrain = 0;
+                for (const r of state.rifts) {
+                    r.angle += r.spinSpeed * dt;
+                    if (r.hitFlash > 0) r.hitFlash = Math.max(0, r.hitFlash - dt);
+
+                    if (r.radius < r.maxRadius) {
+                        r.radius = Math.min(r.maxRadius, r.radius + r.growthRate * dt);
+                    }
+
+                    // Mature rifts drain Sanctuary Harmony faster
+                    const maturity = r.radius / r.maxRadius;
+                    harmonyDrain += (0.55 + maturity * 2.15) * dt;
+                }
+
+                if (harmonyDrain > 0) {
+                    state.harmony = Math.max(0, state.harmony - harmonyDrain);
+                    updateHUD();
+                    if (state.harmony <= 0) {
+                        triggerGameOver();
+                        return;
+                    }
+                }
+
+                // Update Shockwaves
+                for (let i = state.shockwaves.length - 1; i >= 0; i--) {
+                    const s = state.shockwaves[i];
+                    s.life -= dt;
+                    const progress = 1 - Math.max(0, s.life / s.maxLife);
+                    // Ease-out expansion
+                    const eased = 1 - Math.pow(1 - progress, 3);
+                    s.radius = s.maxRadius * eased;
+                    if (s.life <= 0) state.shockwaves.splice(i, 1);
+                }
+
+                // Update Filaments
+                for (let i = state.filaments.length - 1; i >= 0; i--) {
+                    state.filaments[i].life -= dt;
+                    if (state.filaments[i].life <= 0) state.filaments.splice(i, 1);
+                }
+
+                // Update Particles
+                for (let i = state.particles.length - 1; i >= 0; i--) {
+                    const p = state.particles[i];
+                    p.x += p.vx * dt;
+                    p.y += p.vy * dt;
+                    p.vx *= 0.94;
+                    p.vy *= 0.94;
+                    p.life -= dt;
+                    if (p.life <= 0) state.particles.splice(i, 1);
+                }
+
+                // Update Floating Texts
+                for (let i = state.floatingTexts.length - 1; i >= 0; i--) {
+                    const ft = state.floatingTexts[i];
+                    ft.y -= 34 * dt;
+                    ft.life -= dt;
+                    if (ft.life <= 0) state.floatingTexts.splice(i, 1);
+                }
+            }
+
+            function updateMotes(dt) {
+                const margin = 20;
+                const speedBoost = 1 + (state.wave - 1) * 0.06;
+
+                for (let i = 0; i < state.motes.length; i++) {
+                    const m = state.motes[i];
+                    m.pulsePhase += dt * 3.2;
+                    if (m.spawnScale < 1) {
+                        m.spawnScale = Math.min(1, m.spawnScale + dt * 4.5);
+                    }
+
+                    // Subtle harmonic current swirl so the pond always feels alive
+                    const swirlAngle = Math.sin(m.y * 0.006 + state.elapsed * 0.4) * 14;
+                    m.vx += Math.cos(swirlAngle) * 6 * dt;
+                    m.vy += Math.sin(swirlAngle) * 6 * dt;
+
+                    // Soft speed damping & minimum drift velocity
+                    const speed = Math.hypot(m.vx, m.vy);
+                    const maxSpd = 95 * speedBoost;
+                    const minSpd = 22 * speedBoost;
+                    if (speed > maxSpd) {
+                        m.vx = (m.vx / speed) * (speed - (speed - maxSpd) * Math.min(1, dt * 4));
+                        m.vy = (m.vy / speed) * (speed - (speed - maxSpd) * Math.min(1, dt * 4));
+                    } else if (speed < minSpd && speed > 0.01) {
+                        m.vx = (m.vx / speed) * minSpd;
+                        m.vy = (m.vy / speed) * minSpd;
+                    }
+
+                    m.x += m.vx * dt;
+                    m.y += m.vy * dt;
+
+                    // Soft elastic wall bounce
+                    if (m.x < margin) { m.x = margin; m.vx = Math.abs(m.vx); }
+                    if (m.x > width - margin) { m.x = width - margin; m.vx = -Math.abs(m.vx); }
+                    if (m.y < margin) { m.y = margin; m.vy = Math.abs(m.vy); }
+                    if (m.y > height - margin) { m.y = height - margin; m.vy = -Math.abs(m.vy); }
+
+                    // Gentle mote-to-mote repulsion so they don't overlap invisibly
+                    for (let j = i + 1; j < state.motes.length; j++) {
+                        const o = state.motes[j];
+                        const dx = o.x - m.x;
+                        const dy = o.y - m.y;
+                        const dist = Math.hypot(dx, dy);
+                        const minDist = 26;
+                        if (dist > 0.1 && dist < minDist) {
+                            const force = (minDist - dist) * 2.2 * dt;
+                            const nx = dx / dist;
+                            const ny = dy / dist;
+                            m.vx -= nx * force * 18;
+                            m.vy -= ny * force * 18;
+                            o.vx += nx * force * 18;
+                            o.vy += ny * force * 18;
+                        }
+                    }
+                }
+            }
+
+            /* -----------------------------------------------------------------
+               9. RENDERING PIPELINE (CELESTIAL POND AESTHETIC)
+               ----------------------------------------------------------------- */
+            function render() {
+                ctx.save();
+
+                // Apply micro screen shake
+                if (state.shakeTime > 0 && state.shakeIntensity > 0) {
+                    const sx = (Math.random() - 0.5) * state.shakeIntensity * 2;
+                    const sy = (Math.random() - 0.5) * state.shakeIntensity * 2;
+                    ctx.translate(sx, sy);
+                }
+
+                // 1. Deep Celestial Pond Background
+                const bgGrad = ctx.createRadialGradient(
+                    width * 0.5, height * 0.45, 20,
+                    width * 0.5, height * 0.5, Math.max(width, height) * 0.75
+                );
+                bgGrad.addColorStop(0, '#0f1933');
+                bgGrad.addColorStop(0.6, '#080d1c');
+                bgGrad.addColorStop(1, '#040711');
+                ctx.fillStyle = bgGrad;
+                ctx.fillRect(0, 0, width, height);
+
+                // 2. Subtle Rotating Astrolabe / Resonance Grid Rings
+                drawAstrolabeBackdrop();
+
+                // 3. Harmonic Filament Polygons (3+ mote chords)
+                for (const f of state.filaments) {
+                    const alpha = Math.max(0, f.life / f.maxLife);
+                    ctx.save();
+                    ctx.beginPath();
+                    f.points.forEach((pt, idx) => {
+                        if (idx === 0) ctx.moveTo(pt.x, pt.y);
+                        else ctx.lineTo(pt.x, pt.y);
+                    });
+                    ctx.closePath();
+                    ctx.fillStyle = f.color;
+                    ctx.globalAlpha = alpha * 0.22;
+                    ctx.fill();
+                    ctx.globalAlpha = alpha * 0.9;
+                    ctx.strokeStyle = f.color;
+                    ctx.lineWidth = 2.5;
+                    ctx.stroke();
+                    ctx.restore();
+                }
+
+                // 4. Void-Rifts (Encroaching crystalline hazards)
+                for (const r of state.rifts) {
+                    drawRift(r);
+                }
+
+                // 5. Active Phase-Well & Smart Tether Previews
+                if (state.well.active) {
+                    drawActiveWell();
+                }
+
+                // 6. Expanding Shockwaves
+                for (const s of state.shockwaves) {
+                    const alpha = Math.max(0, s.life / s.maxLife);
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
+                    ctx.strokeStyle = s.color;
+                    ctx.globalAlpha = alpha * 0.85;
+                    ctx.lineWidth = s.lineWidth * alpha;
+                    ctx.stroke();
+                    ctx.restore();
+                }
+
+                // 7. Luminous Star-Motes
+                for (let i = 0; i < state.motes.length; i++) {
+                    const isCaptured = state.well.active && state.well.capturedIndices.includes(i);
+                    drawMote(state.motes[i], isCaptured);
+                }
+
+                // 8. Particles
+                for (const p of state.particles) {
+                    const alpha = Math.max(0, p.life / p.maxLife);
+                    ctx.save();
+                    ctx.globalAlpha = alpha;
+                    ctx.fillStyle = p.color;
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.radius * alpha, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.restore();
+                }
+
+                // 9. Floating Score & Chord Feedback
+                for (const ft of state.floatingTexts) {
+                    const alpha = Math.min(1, (ft.life / ft.maxLife) * 1.4);
+                    ctx.save();
+                    ctx.globalAlpha = alpha;
+                    ctx.font = `700 ${ft.size}px 'Space Grotesk', sans-serif`;
+                    ctx.textAlign = 'center';
+                    ctx.fillStyle = ft.color;
+                    ctx.shadowColor = 'rgba(0,0,0,0.8)';
+                    ctx.shadowBlur = 8;
+                    ctx.fillText(ft.text, ft.x, ft.y);
+                    ctx.restore();
+                }
+
+                ctx.restore();
+            }
+
+            function drawAstrolabeBackdrop() {
+                const cx = width * 0.5;
+                const cy = height * 0.5;
+                const baseR = Math.min(width, height) * 0.18;
+
+                ctx.save();
+                ctx.translate(cx, cy);
+                ctx.rotate(state.bgAngle);
+                ctx.strokeStyle = 'rgba(148, 163, 184, 0.06)';
+                ctx.lineWidth = 1;
+
+                for (let i = 1; i <= 4; i++) {
+                    ctx.beginPath();
+                    ctx.arc(0, 0, baseR * i, 0, Math.PI * 2);
+                    ctx.stroke();
+                }
+
+                // Crosshair meridian lines
+                ctx.beginPath();
+                ctx.moveTo(-baseR * 4.2, 0);
+                ctx.lineTo(baseR * 4.2, 0);
+                ctx.moveTo(0, -baseR * 4.2);
+                ctx.lineTo(0, baseR * 4.2);
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            function drawMote(m, isCaptured) {
+                const info = MOTE_TYPES[m.type];
+                const pulse = 1 + Math.sin(m.pulsePhase) * 0.1;
+                const r = m.radius * pulse * m.spawnScale;
+
+                ctx.save();
+                ctx.translate(m.x, m.y);
+
+                // Outer luminous aura
+                const aura = ctx.createRadialGradient(0, 0, r * 0.2, 0, 0, r * (isCaptured ? 2.8 : 2.2));
+                aura.addColorStop(0, info.glow);
+                aura.addColorStop(1, 'rgba(0,0,0,0)');
+                ctx.fillStyle = aura;
+                ctx.beginPath();
+                ctx.arc(0, 0, r * (isCaptured ? 2.8 : 2.2), 0, Math.PI * 2);
+                ctx.fill();
+
+                // Main orb body
+                ctx.fillStyle = info.color;
+                ctx.beginPath();
+                ctx.arc(0, 0, r, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Distinct geometric core (aids instant visual & colorblind recognition)
+                ctx.fillStyle = info.core;
+                ctx.strokeStyle = info.core;
+                ctx.lineWidth = 1.6;
+                const cr = r * 0.45;
+
+                if (info.shape === 'diamond') {
+                    ctx.beginPath();
+                    ctx.moveTo(0, -cr);
+                    ctx.lineTo(cr, 0);
+                    ctx.lineTo(0, cr);
+                    ctx.lineTo(-cr, 0);
+                    ctx.closePath();
+                    ctx.fill();
+                } else if (info.shape === 'triangle') {
+                    ctx.beginPath();
+                    ctx.moveTo(0, -cr * 1.1);
+                    ctx.lineTo(cr, cr * 0.85);
+                    ctx.lineTo(-cr, cr * 0.85);
+                    ctx.closePath();
+                    ctx.fill();
+                } else {
+                    ctx.beginPath();
+                    ctx.arc(0, 0, cr * 0.8, 0, Math.PI * 2);
+                    ctx.stroke();
+                }
+
+                // Highlight ring when captured in an active well
+                if (isCaptured) {
+                    ctx.strokeStyle = '#ffffff';
+                    ctx.lineWidth = 1.8;
+                    ctx.beginPath();
+                    ctx.arc(0, 0, r + 4, 0, Math.PI * 2);
+                    ctx.stroke();
+                }
+
+                ctx.restore();
+            }
+
+            function drawRift(r) {
+                ctx.save();
+                ctx.translate(r.x, r.y);
+
+                // Corruption aura
+                const maturity = r.radius / r.maxRadius;
+                const auraR = r.radius * (1.75 + maturity * 0.5);
+                const aura = ctx.createRadialGradient(0, 0, r.radius * 0.3, 0, 0, auraR);
+                aura.addColorStop(0, `rgba(147, 51, 234, ${0.32 + maturity * 0.25})`);
+                aura.addColorStop(1, 'rgba(88, 28, 135, 0)');
+                ctx.fillStyle = aura;
+                ctx.beginPath();
+                ctx.arc(0, 0, auraR, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Jagged obsidian shard body
+                ctx.rotate(r.angle);
+                ctx.beginPath();
+                const sides = r.offsets.length;
+                for (let i = 0; i < sides; i++) {
+                    const ang = (i / sides) * Math.PI * 2;
+                    const dist = r.radius * r.offsets[i];
+                    const px = Math.cos(ang) * dist;
+                    const py = Math.sin(ang) * dist;
+                    if (i === 0) ctx.moveTo(px, py);
+                    else ctx.lineTo(px, py);
+                }
+                ctx.closePath();
+
+                ctx.fillStyle = r.hitFlash > 0 ? '#f5d0fe' : '#1e1033';
+                ctx.fill();
+                ctx.lineWidth = r.hp > 1 ? 3 : 2;
+                ctx.strokeStyle = r.hp > 1 ? '#f0abfc' : '#a855f7';
+                ctx.stroke();
+
+                // Inner pulsing void eye
+                ctx.fillStyle = maturity > 0.75 ? '#f43f5e' : '#c084fc';
+                ctx.beginPath();
+                ctx.arc(0, 0, r.radius * 0.24, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Armor indicator ring for 2-HP rifts
+                if (r.hp > 1) {
+                    ctx.strokeStyle = 'rgba(240, 171, 252, 0.7)';
+                    ctx.lineWidth = 1.5;
+                    ctx.setLineDash([4, 4]);
+                    ctx.beginPath();
+                    ctx.arc(0, 0, r.radius * 0.58, 0, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+                }
+
+                ctx.restore();
+            }
+
+            function drawActiveWell() {
+                const w = state.well;
+                let strokeColor = 'rgba(226, 232, 240, 0.65)';
+                let fillColor = 'rgba(148, 163, 184, 0.06)';
+                let isDashed = false;
+
+                if (w.status === 'pure' && w.pureType !== -1) {
+                    const info = MOTE_TYPES[w.pureType];
+                    strokeColor = info.color;
+                    fillColor = info.glow.replace('0.55', '0.14');
+                } else if (w.status === 'dissonant') {
+                    strokeColor = '#fb7185';
+                    fillColor = 'rgba(244, 63, 94, 0.14)';
+                    isDashed = true;
+                }
+
+                ctx.save();
+
+                // Well field fill
+                ctx.beginPath();
+                ctx.arc(w.x, w.y, w.radius, 0, Math.PI * 2);
+                ctx.fillStyle = fillColor;
+                ctx.fill();
+
+                // Well outer rim
+                ctx.strokeStyle = strokeColor;
+                ctx.lineWidth = w.status === 'pure' ? 3 : 2;
+                if (isDashed) ctx.setLineDash([8, 6]);
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                // Draw tether filaments from captured motes to well center
+                for (const idx of w.capturedIndices) {
+                    const m = state.motes[idx];
+                    ctx.beginPath();
+                    ctx.moveTo(w.x, w.y);
+                    ctx.lineTo(m.x, m.y);
+                    ctx.strokeStyle = strokeColor;
+                    ctx.globalAlpha = 0.65;
+                    ctx.lineWidth = w.status === 'pure' ? 2 : 1.4;
+                    if (isDashed) ctx.setLineDash([4, 4]);
+                    ctx.stroke();
+                }
+                ctx.setLineDash([]);
+                ctx.globalAlpha = 1;
+
+                // Center focus dot
+                ctx.beginPath();
+                ctx.arc(w.x, w.y, 4.5, 0, Math.PI * 2);
+                ctx.fillStyle = strokeColor;
+                ctx.fill();
+
+                // Subtle inline status label above well rim
+                if (w.status === 'pure') {
+                    const label = CHORD_LABELS[Math.min(CHORD_LABELS.length - 1, w.capturedIndices.length)] || 'CHORD';
+                    ctx.font = "700 12px 'Space Grotesk', sans-serif";
+                    ctx.textAlign = 'center';
+                    ctx.fillStyle = strokeColor;
+                    ctx.fillText(`RELEASE: ${label}`, w.x, Math.max(18, w.y - w.radius - 10));
+                } else if (w.status === 'dissonant') {
+                    ctx.font = "700 12px 'Space Grotesk', sans-serif";
+                    ctx.textAlign = 'center';
+                    ctx.fillStyle = '#fda4af';
+                    ctx.fillText('MIXED FREQUENCIES!', w.x, Math.max(18, w.y - w.radius - 10));
+                }
+
+                ctx.restore();
+            }
+
+            /* -----------------------------------------------------------------
+               10. INPUT LISTENERS (MOUSE + TOUCH + KEYBOARD)
+               ----------------------------------------------------------------- */
+            // Mouse Controls
+            canvas.addEventListener('mousedown', (e) => {
+                if (e.button !== 0) return;
+                const pos = getPointerPos(e.clientX, e.clientY);
+                beginWell(pos.x, pos.y);
+            });
+
+            window.addEventListener('mousemove', (e) => {
+                if (!state.well.active) return;
+                const pos = getPointerPos(e.clientX, e.clientY);
+                moveWell(pos.x, pos.y);
+            });
+
+            window.addEventListener('mouseup', () => {
+                if (state.well.active) releaseWell();
+            });
+
+            // Touch Controls (Full mobile/tablet support)
+            canvas.addEventListener('touchstart', (e) => {
+                if (e.touches.length === 0) return;
+                e.preventDefault();
+                const t = e.touches[0];
+                const pos = getPointerPos(t.clientX, t.clientY);
+                beginWell(pos.x, pos.y);
+            }, { passive: false });
+
+            canvas.addEventListener('touchmove', (e) => {
+                if (!state.well.active || e.touches.length === 0) return;
+                e.preventDefault();
+                const t = e.touches[0];
+                const pos = getPointerPos(t.clientX, t.clientY);
+                moveWell(pos.x, pos.y);
+            }, { passive: false });
+
+            window.addEventListener('touchend', () => {
+                if (state.well.active) releaseWell();
+            });
+
+            window.addEventListener('touchcancel', () => {
+                state.well.active = false;
+            });
+
+            // Keyboard shortcut: Space / Escape to Pause
+            window.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape' || e.key === ' ') {
+                    if (state.mode === 'playing' || state.mode === 'paused') {
+                        e.preventDefault();
+                        togglePause();
+                    }
+                }
+            });
+
+            // UI Button Listeners
+            startBtn.addEventListener('click', startGame);
+            pauseBtn.addEventListener('click', togglePause);
+            resumeBtn.addEventListener('click', togglePause);
+            restartBtn.addEventListener('click', startGame);
+            pauseRestartBtn.addEventListener('click', startGame);
+            playAgainBtn.addEventListener('click', startGame);
+
+            soundBtn.addEventListener('click', () => {
+                audio.enabled = !audio.enabled;
+                if (audio.enabled) {
+                    audio.init();
+                    soundBtnText.textContent = 'Sound: On';
+                    soundOnIcon.classList.remove('hidden');
+                    soundOffIcon.classList.add('hidden');
+                } else {
+                    soundBtnText.textContent = 'Sound: Off';
+                    soundOnIcon.classList.add('hidden');
+                    soundOffIcon.classList.remove('hidden');
+                }
+            });
+
+            helpBtn.addEventListener('click', () => {
+                if (state.mode === 'playing') {
+                    state.mode = 'paused';
+                    state.well.active = false;
+                    pauseBtnText.textContent = 'Resume';
+                }
+                startOverlay.classList.remove('hidden');
+                startBtn.innerHTML = `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>${state.elapsed > 0 ? 'Continue Resonance' : 'Begin Resonance'}`;
+                // Temporarily wire startBtn to resume if already mid-game
+                startBtn.onclick = () => {
+                    startBtn.onclick = null;
+                    if (state.elapsed > 0 && state.harmony > 0) {
+                        startOverlay.classList.add('hidden');
+                        state.mode = 'playing';
+                        pauseBtnText.textContent = 'Pause';
+                    }
+                };
+            });
+
+            /* -----------------------------------------------------------------
+               11. ANIMATION LOOP INITIALIZATION (ON WINDOW LOAD)
+               ----------------------------------------------------------------- */
+            let lastTime = 0;
+
+            function gameLoop(timestamp) {
+                if (!lastTime) lastTime = timestamp;
+                const dt = Math.min(0.05, (timestamp - lastTime) / 1000);
+                lastTime = timestamp;
+
+                update(dt);
+                render();
+
+                requestAnimationFrame(gameLoop);
+            }
+
+            window.addEventListener('resize', resizeCanvas);
+
+            window.onload = function () {
+                resizeCanvas();
+                maintainMoteEcosystem(); // Populate ambient motes behind start screen
+                requestAnimationFrame(gameLoop);
+            };
+        })();
+    </script>
+</body>
+</html>
